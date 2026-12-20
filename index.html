@@ -132,13 +132,36 @@
     </section>
   </div>
 
+  <div class="modal-backdrop is-hidden" id="proofModalBackdrop">
+    <section class="modal-card proof-modal" role="dialog" aria-modal="true" aria-labelledby="proofModalTitle">
+      <button class="modal-close" data-close="proofModalBackdrop" aria-label="Close">×</button>
+      <p class="eyebrow">EARN THE CHECKMARK</p>
+      <h2 id="proofModalTitle">Show Dad Your Proof</h2>
+      <p class="modal-copy">Show what you actually finished. The task only moves to Done after verification.</p>
+      <div class="proof-task"><span class="proof-task-label">TASK TO VERIFY</span><p id="proofTaskTitle"></p></div>
+      <form id="proofForm">
+        <label for="proofImage">Photo of your work <span class="optional-label">IMAGE</span></label>
+        <input id="proofImage" name="proofImage" type="file" accept="image/*" capture="environment">
+        <p class="field-help" id="proofModeHelp">Add a clear photo of the completed work. Your image is checked for this submission only and is never saved in browser storage.</p>
+        <div class="proof-preview is-hidden" id="proofPreview"><img id="proofPreviewImage" alt="Preview of your work proof"></div>
+        <label for="proofNote">What did you complete? <span class="optional-label">OPTIONAL</span></label>
+        <textarea id="proofNote" name="proofNote" rows="3" maxlength="500" placeholder="Briefly explain what your proof shows…"></textarea>
+        <p class="proof-feedback is-hidden" id="proofFeedback" role="status" aria-live="polite"></p>
+        <div class="modal-actions">
+          <button type="button" class="button button-outline" data-close="proofModalBackdrop">Cancel</button>
+          <button type="submit" class="button button-primary" id="submitProofButton">Submit Proof to Dad</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <div class="modal-backdrop is-hidden" id="settingsModalBackdrop">
     <section class="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <button class="modal-close" data-close="settingsModalBackdrop" aria-label="Close">×</button>
       <p class="eyebrow">MAKE IT YOURS</p><h2 id="settingsTitle">Settings</h2><p class="modal-copy">Your details and data stay in this browser.</p>
       <form id="settingsForm">
         <label for="fullName">Full name</label><input id="fullName" name="fullName" maxlength="100" required autocomplete="name">
-        <label for="geminiKey">Gemini API key <span class="optional-label">OPTIONAL</span></label><input id="geminiKey" name="geminiKey" type="password" autocomplete="off" placeholder="Paste your API key"><p class="field-help">Used only to send Dad callouts and chat messages to Gemini 2.5 Flash. The key stays in this browser.</p>
+        <label for="geminiKey">Gemini API key <span class="optional-label">OPTIONAL</span></label><input id="geminiKey" name="geminiKey" type="password" autocomplete="off" placeholder="Paste your API key"><p class="field-help">Used for Dad chat and on-demand proof checks with Gemini 3.5 Flash Lite. The key stays in this browser.</p>
         <div class="modal-actions"><button type="button" class="button button-outline" data-close="settingsModalBackdrop">Cancel</button><button type="submit" class="button button-primary">Save settings</button></div>
       </form>
       <div class="backup-tools"><div><p class="backup-title">Your data</p><p class="field-help">Export or restore your app data as a JSON file.</p></div><div class="backup-buttons"><button type="button" class="button button-outline" id="exportBackup">Export JSON Backup</button><button type="button" class="button button-outline" id="importBackup">Import JSON Backup</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>

@@ -3,6 +3,7 @@
 
   const DATA_KEY = "dayByDayData";
   const GEMINI_KEY = "dayByDayGeminiKey";
+  const PROOF_REJECTION = "Oh man, I have passed your age, I've been a child too! Try to be a little smarter—go do the work correctly and bring me real proof.";
   const STATUS_NAMES = { pending: "Pending", partial: "Partial", done: "Done" };
   const TODAY = localDateString(new Date());
   const $ = (selector) => document.querySelector(selector);
@@ -69,6 +70,8 @@
   }
 
   let data = loadData();
+  let proofTaskId = null;
+  let proofPreviewUrl = "";
   if (!data || !data.name) {
     const enteredName = window.prompt("Welcome! What is your full name?", data && data.name ? data.name : "");
     const name = (enteredName || "").trim() || "Friend";
@@ -255,6 +258,10 @@
     if (!STATUS_NAMES[status]) return;
     const task = data.tasks.find((item) => item.id === taskId && !item.archived);
     if (!task || task.status === status) return;
+    if (status === "done") {
+      openProofModal(task);
+      return;
+    }
     task.status = status;
     data.events.push({ taskId, status, date: TODAY, at: Date.now() });
     updateDailySnapshots();
@@ -297,29 +304,223 @@
     return `${name}, no overdue tasks today. Choose one meaningful thing and show yourself what you can do.`;
   }
 
-  function localStorageContext() {
-    const context = {};
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index);
-      if (key !== GEMINI_KEY) context[key] = localStorage.getItem(key);
+  function setDadCallout(message, tone) {
+    const banner = $("#dadCallout");
+    banner.classList.remove("is-warning", "is-approved");
+    if (tone === "warning") banner.classList.add("is-warning");
+    if (tone === "approved") banner.classList.add("is-approved");
+    $("#calloutMessage").textContent = message;
+  }
+
+  function setProofFeedback(message, tone) {
+    const feedback = $("#proofFeedback");
+    feedback.textContent = message;
+    feedback.classList.toggle("is-hidden", !message);
+    feedback.classList.toggle("is-approved", tone === "approved");
+  }
+
+  function clearProofPreview() {
+    if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
+    proofPreviewUrl = "";
+    $("#proofPreviewImage").removeAttribute("src");
+    $("#proofPreview").classList.add("is-hidden");
+  }
+
+  function resetProofForm() {
+    proofTaskId = null;
+    clearProofPreview();
+    $("#proofForm").reset();
+    setProofFeedback("", "");
+    $("#submitProofButton").disabled = false;
+    $("#submitProofButton").textContent = "Submit Proof to Dad";
+  }
+
+  function openProofModal(task) {
+    resetProofForm();
+    proofTaskId = task.id;
+    $("#proofTaskTitle").textContent = task.title;
+    $("#proofModeHelp").textContent = localStorage.getItem(GEMINI_KEY)
+      ? "Upload a clear image of your completed work. Your image and note are sent to Gemini for this check only; neither is saved in browser storage."
+      : "Offline mode: your photo is optional, but write at least 15 characters describing what you completed. This summary will not be stored.";
+    $("#proofModalBackdrop").classList.remove("is-hidden");
+    setTimeout(() => $("#proofImage").focus(), 0);
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("The selected image could not be read."));
+      reader.onload = () => {
+        const result = typeof reader.result === "string" ? reader.result : "";
+        const separator = result.indexOf(",");
+        if (separator < 0) {
+          reject(new Error("The selected image could not be converted."));
+          return;
+        }
+        resolve(result.slice(separator + 1));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function verifyProofWithGemini(task, file, note) {
+    const apiKey = localStorage.getItem(GEMINI_KEY);
+    if (!apiKey) throw new Error("Your Gemini API key is no longer available. Save it in Settings and try again.");
+    const base64 = await fileToBase64(file);
+    const proofPrompt = [
+      "Inspect this image as strict proof of completed work.",
+      `Task title: ${task.title}`,
+      `User's full name: ${data.name}`,
+      `Dad-style nickname to use in your response: ${nickname()}`,
+      `User's note: ${note.trim() || "(no note provided)"}`,
+      "Approve only if the image genuinely and clearly shows completed work matching the task. Reject blank images, memes, unrelated images, blurry or fake attempts, and missing or insufficient proof. Do not approve based only on the user's note.",
+      `If approved, return proud, encouraging praise and address the user as ${nickname()}. If rejected, scold them in the spirit of this exact message: "${PROOF_REJECTION}"`,
+      'Return ONLY a valid JSON object with exactly these fields: {"approved": boolean, "dadMessage": string}.'
+    ].join("\n");
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: "You are the user's strict, experienced father inspecting proof of work. Be fair, skeptical, and specific. Return only the requested JSON." }] },
+        contents: [{
+          role: "user",
+          parts: [
+            { text: proofPrompt },
+            { inlineData: { mimeType: file.type, data: base64 } }
+          ]
+        }],
+        generationConfig: { maxOutputTokens: 220, responseMimeType: "application/json" }
+      })
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      const message = payload.error && payload.error.message ? payload.error.message : `Gemini verification failed (${response.status}).`;
+      throw new Error(message);
     }
-    return JSON.stringify(context, null, 2);
+    const responseText = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+    if (!responseText) throw new Error("Gemini did not return a proof verdict.");
+    const jsonText = responseText.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    let verdict;
+    try {
+      verdict = JSON.parse(jsonText);
+    } catch {
+      throw new Error("Gemini returned an invalid proof verdict. Your task was not changed.");
+    }
+    if (typeof verdict.approved !== "boolean" || typeof verdict.dadMessage !== "string" || !verdict.dadMessage.trim()) {
+      throw new Error("Gemini returned an incomplete proof verdict. Your task was not changed.");
+    }
+    return { approved: verdict.approved, dadMessage: verdict.dadMessage.trim() };
+  }
+
+  function saveRejectedProof(task, message) {
+    task.dadMessage = message;
+    task.verifiedAt = new Date().toISOString();
+    saveData();
+    setDadCallout(message, "warning");
+    setProofFeedback(message, "warning");
+  }
+
+  function completeVerifiedTask(task, message) {
+    const now = Date.now();
+    task.status = "done";
+    task.dadMessage = message;
+    task.verifiedAt = new Date(now).toISOString();
+    data.events.push({ taskId: task.id, status: "done", date: TODAY, at: now });
+    updateDailySnapshots();
+    renderDashboard();
+    setDadCallout(message, "approved");
+    closeModal("#proofModalBackdrop");
+    showToast("Proof accepted. Task moved to Done.");
+  }
+
+  async function submitProof(event) {
+    event.preventDefault();
+    const task = data.tasks.find((item) => item.id === proofTaskId && !item.archived);
+    if (!task || !["pending", "partial"].includes(task.status)) {
+      setProofFeedback("This task is no longer available for verification. Close this window and refresh the board.", "warning");
+      return;
+    }
+    const note = $("#proofNote").value.trim();
+    const file = $("#proofImage").files[0] || null;
+    const apiKey = localStorage.getItem(GEMINI_KEY);
+    const submitButton = $("#submitProofButton");
+    submitButton.disabled = true;
+    submitButton.textContent = "Checking your proof…";
+    setProofFeedback("", "");
+    try {
+      if (apiKey) {
+        if (!file) {
+          saveRejectedProof(task, `No image was uploaded, so I can't verify the work. ${PROOF_REJECTION}`);
+          return;
+        }
+        if (!file.type.startsWith("image/")) {
+          setProofFeedback("Choose a valid image file to submit proof.", "warning");
+          return;
+        }
+        const verdict = await verifyProofWithGemini(task, file, note);
+        if (!verdict.approved) {
+          saveRejectedProof(task, verdict.dadMessage || PROOF_REJECTION);
+          return;
+        }
+        const dadMessage = verdict.dadMessage.toLowerCase().includes(nickname().toLowerCase())
+          ? verdict.dadMessage
+          : `Proud of you, ${nickname()}! ${verdict.dadMessage}`;
+        completeVerifiedTask(task, dadMessage);
+        return;
+      }
+      if (note.length < 15) {
+        setProofFeedback("Offline completion needs a written proof summary of at least 15 characters.", "warning");
+        return;
+      }
+      completeVerifiedTask(task, `Proud of you, ${nickname()}! You backed up your work with a real summary. Keep that standard.`);
+    } catch (error) {
+      console.error("Proof verification failed:", error);
+      setProofFeedback(`Verification couldn't be completed: ${error.message} Your task is still in ${STATUS_NAMES[task.status]}.`, "warning");
+    } finally {
+      submitButton.disabled = false;
+      if (submitButton.isConnected) submitButton.textContent = "Submit Proof to Dad";
+    }
+  }
+
+  function geminiContext() {
+    const dailyHistory = Array.from({ length: 7 }, (_, index) => {
+      const date = addDays(TODAY, index - 6);
+      const snapshot = data.scores[date] || { score: 0, penalties: 0, activity: false, done: 0, partial: 0 };
+      return {
+        date,
+        score: Number(snapshot.score || 0),
+        penalties: Number(snapshot.penalties || 0),
+        activity: Boolean(snapshot.activity),
+        done: Number(snapshot.done || 0),
+        partial: Number(snapshot.partial || 0)
+      };
+    });
+    const active = activeTasks().map((task) => ({
+      id: task.id,
+      title: task.title,
+      createdDate: task.createdDate,
+      status: task.status,
+      daysOld: Math.max(0, daysBetween(task.createdDate, TODAY)),
+      overdue: task.status === "pending" && daysBetween(task.createdDate, TODAY) >= 2
+    }));
+    return { activeTasks: active, dailyHistory };
   }
 
   function systemPrompt() {
-    return "You are a real, caring but no-nonsense father. Use the included localStorage JSON as your only personal context. Read the user's full name there and address them by a natural dad-style shortened or stretched nickname (for example, Nandakrishna becomes Nandaaa). Be blunt and demanding about Pending tasks, especially any 2+ day overdue tasks costing -1 point each; do not excuse avoidance. Be warmly encouraging about Partial and Done work. Keep the message specific, human, and concise. Do not claim access to any other memory or facts.";
+    return "Act like a real, caring but no-nonsense father. Use only the active task and seven-day daily history JSON provided with the user's message. Be blunt and demanding about Pending tasks, especially any 2+ day overdue tasks costing -1 point each; do not excuse avoidance. Be warmly encouraging about Partial and Done work. Keep replies specific, human, and concise. Do not claim access to other memory or facts.";
   }
 
   async function askGemini(userMessage) {
     const apiKey = localStorage.getItem(GEMINI_KEY);
     if (!apiKey) throw new Error("Add a Gemini API key in Settings to use Dad's AI features.");
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    const context = JSON.stringify(geminiContext());
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt() }] },
-        contents: [{ role: "user", parts: [{ text: `${userMessage}\n\nCurrent localStorage JSON (the only history/context for this call):\n${localStorageContext()}` }] }],
-        generationConfig: { temperature: 0.75, maxOutputTokens: 700 }
+        contents: [{ role: "user", parts: [{ text: `${userMessage}\n\nCurrent active tasks and last seven days of daily history (JSON):\n${context}` }] }],
+        generationConfig: { maxOutputTokens: 220 }
       })
     });
     const payload = await response.json();
@@ -330,19 +531,6 @@
     const text = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
     if (!text) throw new Error("Gemini returned an empty response.");
     return text;
-  }
-
-  async function showCallout() {
-    const message = $("#calloutMessage");
-    const key = localStorage.getItem(GEMINI_KEY);
-    message.textContent = key ? "Dad is taking a look at today's board…" : localCallout();
-    if (!key) return;
-    try {
-      message.textContent = await askGemini("Give me a short check-in on today's board. Call out overdue Pending tasks clearly, and encourage Partial work.");
-    } catch (error) {
-      console.error("Dad's Gemini callout failed:", error);
-      message.textContent = `Dad's AI message couldn't load: ${error.message} Your local check-in: ${localCallout()}`;
-    }
   }
 
   function appendChatMessage(text, sender) {
@@ -368,6 +556,7 @@
   }
 
   function closeModal(id) {
+    if (id === "#proofModalBackdrop") resetProofForm();
     $(id).classList.add("is-hidden");
   }
 
@@ -380,7 +569,7 @@
     dashboard.classList.remove("is-hidden");
     dashboard.classList.add("is-entering");
     requestAnimationFrame(() => requestAnimationFrame(() => dashboard.classList.remove("is-entering")));
-    showCallout();
+    setDadCallout(localCallout());
     if (localStorage.getItem(GEMINI_KEY)) $("#chatPanel").classList.remove("is-hidden");
   }
 
@@ -395,6 +584,21 @@
   });
 
   $("#addTaskButton").addEventListener("click", () => openModal("#taskModalBackdrop"));
+  $("#proofForm").addEventListener("submit", submitProof);
+  $("#proofImage").addEventListener("change", (event) => {
+    clearProofPreview();
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      event.target.value = "";
+      setProofFeedback("Choose a valid image file to submit proof.", "warning");
+      return;
+    }
+    proofPreviewUrl = URL.createObjectURL(file);
+    $("#proofPreviewImage").src = proofPreviewUrl;
+    $("#proofPreview").classList.remove("is-hidden");
+    setProofFeedback("", "");
+  });
   $("#taskForm").addEventListener("submit", (event) => {
     event.preventDefault();
     const title = $("#taskTitle").value.trim();
@@ -439,8 +643,7 @@
     $("#chatPanel").classList.toggle("is-hidden", !key);
     $("#settingsFeedback").textContent = "Settings saved.";
     $("#settingsFeedback").classList.remove("error");
-    if (key) showCallout();
-    else $("#calloutMessage").textContent = localCallout();
+    setDadCallout(localCallout());
     setTimeout(() => closeModal("#settingsModalBackdrop"), 650);
   });
 
@@ -482,7 +685,7 @@
       $("#chatPanel").classList.toggle("is-hidden", !localStorage.getItem(GEMINI_KEY));
       $("#settingsFeedback").textContent = "Backup imported successfully.";
       $("#settingsFeedback").classList.remove("error");
-      showCallout();
+      setDadCallout(localCallout());
     } catch (error) {
       console.error("Backup import failed:", error);
       $("#settingsFeedback").textContent = error.message;
@@ -492,7 +695,9 @@
     }
   });
 
-  $("#refreshCallout").addEventListener("click", showCallout);
+  $("#refreshCallout").addEventListener("click", () => {
+    setDadCallout(localCallout());
+  });
 
   $("#chatClose").addEventListener("click", () => $("#chatPanel").classList.add("is-hidden"));
   $("#chatForm").addEventListener("submit", async (event) => {
@@ -520,11 +725,11 @@
   });
   document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
     backdrop.addEventListener("click", (event) => {
-      if (event.target === backdrop) backdrop.classList.add("is-hidden");
+      if (event.target === backdrop) closeModal(`#${backdrop.id}`);
     });
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") document.querySelectorAll(".modal-backdrop").forEach((backdrop) => backdrop.classList.add("is-hidden"));
+    if (event.key === "Escape") document.querySelectorAll(".modal-backdrop:not(.is-hidden)").forEach((backdrop) => closeModal(`#${backdrop.id}`));
   });
 
   const firstName = data.name.trim().split(/\s+/)[0];
