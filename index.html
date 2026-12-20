@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0e12">
+  <title>Day by Day — Personal Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <section class="intro-screen" id="introScreen" aria-label="Daily check-in">
+    <div class="intro-glow"></div>
+    <div class="intro-content">
+      <div class="intro-mark"><span class="mark-dot"></span> DAY BY DAY</div>
+      <p class="eyebrow">A quick check-in</p>
+      <h1 id="introQuestion">Are You Winning Son ???</h1>
+      <p class="intro-copy" id="introCopy">No perfect days. Just honest ones.</p>
+      <div class="intro-actions" id="introActions">
+        <button class="button button-primary intro-button" data-answer="yes">Yes <span aria-hidden="true">↗</span></button>
+        <button class="button button-quiet intro-button" data-answer="not-yet">Not Yet</button>
+      </div>
+      <p class="intro-footnote">Take a breath. Then take the next step.</p>
+    </div>
+    <div class="intro-bottom">YOUR PROGRESS IS BUILT ONE DAY AT A TIME</div>
+  </section>
+
+  <main class="app-shell is-hidden" id="dashboard">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Day by Day home">
+        <span class="brand-icon"><span></span><span></span><span></span></span>
+        <span>day<span class="brand-light">byday</span></span>
+      </a>
+      <div class="topbar-right">
+        <div class="mood-badge" id="moodBadge"><span class="mood-dot"></span><span id="moodText">Watching You 👀</span></div>
+        <button class="icon-button settings-trigger" id="settingsButton" aria-label="Open settings" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm9 4.4a8.8 8.8 0 0 0 0-2l-2.1-.6a7 7 0 0 0-.7-1.6l1.1-1.9a9.9 9.9 0 0 0-1.4-1.4L16 6.6a7 7 0 0 0-1.6-.7L13.8 3a8.8 8.8 0 0 0-2 0l-.6 2.1a7 7 0 0 0-1.6.7L7.7 4.7a9.9 9.9 0 0 0-1.4 1.4L7.4 8a7 7 0 0 0-.7 1.6L4.6 10a8.8 8.8 0 0 0 0 2l2.1.6a7 7 0 0 0 .7 1.6l-1.1 1.9a9.9 9.9 0 0 0 1.4 1.4l1.9-1.1a7 7 0 0 0 1.6.7l.6 2.1a8.8 8.8 0 0 0 2 0l.6-2.1a7 7 0 0 0 1.6-.7l1.9 1.1a9.9 9.9 0 0 0 1.4-1.4L17.4 14a7 7 0 0 0 .7-1.6L20.2 12Z"/></svg>
+        </button>
+        <div class="avatar" id="avatar">N</div>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <section class="welcome-row">
+        <div>
+          <p class="eyebrow" id="todayLabel">YOUR DAILY CHECK-IN</p>
+          <h1>Make today <span>count.</span></h1>
+          <p class="welcome-subtitle">A little progress, repeated consistently, changes everything.</p>
+        </div>
+        <button class="button button-primary add-task-button" id="addTaskButton"><span class="plus-icon">+</span> Add a task</button>
+      </section>
+
+      <section class="callout-banner" id="dadCallout" aria-live="polite">
+        <span class="callout-icon" aria-hidden="true">✦</span>
+        <div><p class="callout-label">A word from Dad</p><p class="callout-message" id="calloutMessage">Getting your daily check-in ready…</p></div>
+        <button class="callout-refresh" id="refreshCallout" aria-label="Refresh Dad's message" title="Refresh message">↻</button>
+      </section>
+
+      <section class="stats-grid" aria-label="Daily overview">
+        <article class="stat-card">
+          <div class="stat-top"><span class="stat-icon task-stat-icon">◷</span><span class="stat-trend">TODAY</span></div>
+          <p class="stat-value" id="todayTaskCount">0</p>
+          <p class="stat-label">Active tasks</p>
+        </article>
+        <article class="stat-card">
+          <div class="stat-top"><span class="stat-icon score-stat-icon">↗</span><span class="stat-trend">NET SCORE</span></div>
+          <p class="stat-value" id="todayScore">0.0</p>
+          <p class="stat-label">Today's points</p>
+        </article>
+        <article class="stat-card streak-card">
+          <div class="stat-top"><span class="stat-icon streak-stat-icon">✳</span><span class="stat-trend">KEEP IT GOING</span></div>
+          <p class="stat-value"><span id="streakValue">0</span><span class="stat-unit"> days</span></p>
+          <p class="stat-label">Redemption streak</p>
+        </article>
+      </section>
+
+      <section class="board-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">THE DAILY LOG</p><h2>Your accountability board</h2></div>
+          <span class="board-date" id="boardDate"></span>
+        </div>
+        <div class="board-grid">
+          <section class="lane lane-pending" data-status="pending">
+            <header class="lane-header"><span class="lane-heading"><span class="lane-indicator"></span>Pending</span><span class="lane-count" id="pendingCount">0</span></header>
+            <div class="lane-cards" id="pendingTasks"></div>
+            <p class="lane-empty" id="pendingEmpty">Nothing waiting here. Nice.</p>
+          </section>
+          <section class="lane lane-partial" data-status="partial">
+            <header class="lane-header"><span class="lane-heading"><span class="lane-indicator"></span>Partial</span><span class="lane-count" id="partialCount">0</span></header>
+            <div class="lane-cards" id="partialTasks"></div>
+            <p class="lane-empty" id="partialEmpty">Progress starts with a first step.</p>
+          </section>
+          <section class="lane lane-done" data-status="done">
+            <header class="lane-header"><span class="lane-heading"><span class="lane-indicator"></span>Done</span><span class="lane-count" id="doneCount">0</span></header>
+            <div class="lane-cards" id="doneTasks"></div>
+            <p class="lane-empty" id="doneEmpty">Your wins will show up here.</p>
+          </section>
+        </div>
+      </section>
+
+      <section class="chart-section">
+        <div class="section-heading chart-heading">
+          <div><p class="eyebrow">THE LONG GAME</p><h2>Your development</h2><p class="section-subtitle">Daily effort adds up. Keep showing up.</p></div>
+          <div class="chart-legend"><span><i class="legend-bar"></i> Daily net score</span><span><i class="legend-line"></i> Cumulative growth</span></div>
+        </div>
+        <div class="chart-card"><div class="chart-wrap"><canvas id="developmentChart" aria-label="Daily score bars and cumulative growth line"></canvas></div><p class="chart-empty is-hidden" id="chartEmpty">Your graph will grow as you log your days.</p></div>
+      </section>
+
+      <footer class="page-footer"><span>Small steps. Honest days. Real growth.</span><button class="text-button" id="footerSettings">Your settings ↗</button></footer>
+    </div>
+  </main>
+
+  <aside class="chat-panel is-hidden" id="chatPanel" aria-label="Talk to Dad">
+    <div class="chat-header"><div><p class="eyebrow">YOUR POCKET COACH</p><h2>Talk to Dad <span class="online-dot"></span></h2></div><button class="icon-button chat-close" id="chatClose" aria-label="Close chat">×</button></div>
+    <p class="chat-intro">No judgment-free passes. Just honest advice, in your corner.</p>
+    <div class="chat-messages" id="chatMessages" aria-live="polite">
+      <div class="chat-message dad-message"><span class="message-avatar">D</span><p>I'm here. What are you working through?</p></div>
+    </div>
+    <form class="chat-form" id="chatForm"><label class="sr-only" for="chatInput">Message Dad</label><textarea id="chatInput" rows="1" placeholder="Tell me what's on your mind…" required></textarea><button type="submit" aria-label="Send message">↑</button></form>
+    <p class="chat-disclaimer">Your conversation is sent to Google Gemini using your API key.</p>
+  </aside>
+
+  <div class="modal-backdrop is-hidden" id="taskModalBackdrop">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+      <button class="modal-close" data-close="taskModalBackdrop" aria-label="Close">×</button>
+      <p class="eyebrow">MAKE IT HAPPEN</p><h2 id="taskModalTitle">Add a task</h2><p class="modal-copy">Keep it clear. Keep it doable.</p>
+      <form id="taskForm"><label for="taskTitle">Task title</label><input id="taskTitle" name="title" maxlength="160" placeholder="e.g. Finish the project outline" required autocomplete="off"><div class="modal-actions"><button type="button" class="button button-outline" data-close="taskModalBackdrop">Cancel</button><button type="submit" class="button button-primary">Add to board</button></div></form>
+    </section>
+  </div>
+
+  <div class="modal-backdrop is-hidden" id="settingsModalBackdrop">
+    <section class="modal-card settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <button class="modal-close" data-close="settingsModalBackdrop" aria-label="Close">×</button>
+      <p class="eyebrow">MAKE IT YOURS</p><h2 id="settingsTitle">Settings</h2><p class="modal-copy">Your details and data stay in this browser.</p>
+      <form id="settingsForm">
+        <label for="fullName">Full name</label><input id="fullName" name="fullName" maxlength="100" required autocomplete="name">
+        <label for="geminiKey">Gemini API key <span class="optional-label">OPTIONAL</span></label><input id="geminiKey" name="geminiKey" type="password" autocomplete="off" placeholder="Paste your API key"><p class="field-help">Used only to send Dad callouts and chat messages to Gemini 2.5 Flash. The key stays in this browser.</p>
+        <div class="modal-actions"><button type="button" class="button button-outline" data-close="settingsModalBackdrop">Cancel</button><button type="submit" class="button button-primary">Save settings</button></div>
+      </form>
+      <div class="backup-tools"><div><p class="backup-title">Your data</p><p class="field-help">Export or restore your app data as a JSON file.</p></div><div class="backup-buttons"><button type="button" class="button button-outline" id="exportBackup">Export JSON Backup</button><button type="button" class="button button-outline" id="importBackup">Import JSON Backup</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>
+      <p class="settings-feedback" id="settingsFeedback" aria-live="polite"></p>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
